@@ -2,6 +2,7 @@ package com.neptunecentury.timelived;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 
 import net.minecraft.server.MinecraftServer;
@@ -9,17 +10,21 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
+import net.minecraft.stats.Stats;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.text.DecimalFormat;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class TimeLived implements ModInitializer {
     public static final String MOD_ID = "time-lived";
-    public static final HashMap<UUID, PlayerDeathData> playerDeathDataHash = new HashMap<>();
+    //public static final HashMap<UUID, PlayerDeathData> playerDeathDataHash = new HashMap<>();
+    // NEW - use this to track the new stats. The old PlayerDeathData has will be removed.
+    public static final HashMap<UUID, PlayerStats> playerLifeStats = new HashMap<>();
 
     public static MinecraftServer _server;
     public static final String TIME_LIVED_PLAYER_DEATH_DATA = "TimeLivedPlayerDeathData";
@@ -39,41 +44,71 @@ public class TimeLived implements ModInitializer {
         // Register the commands
         Commander.registerCommands("timelived", _cfg);
 
-        // Register event when player joins server
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            // A player has joined the server.
-            // Set the server instance
+        // Register an event when the server starts
+        ServerLifecycleEvents.SERVER_STARTING.register((server) -> {
+            // Set the server instance at startup
             _server = server;
 
-            // Get the player death data from the hash
-            var playerDeathData = TimeLived.playerDeathDataHash.getOrDefault(handler.player.getUUID(), null);
-            // Check if the player death data needs to be cleared from the hash. This may be needed
-            // if the player joins a new world, and no nbt data is loaded into the hash, resulting
-            // in left over data from the previous world, which we don't want.
-            if (playerDeathData != null && playerDeathData.needsHashDataCleared) {
-                playerDeathData = null;
+            // Clear any existing stats
+            playerLifeStats.clear();
+
+            // Load the stats
+            var playerStatsCollection = StatFileManager.load(server, PlayerStatsCollection.class);
+            if (playerStatsCollection != null) {
+                // Build the hash map from the serialized collection
+                for (var entry : playerStatsCollection) {
+                    playerLifeStats.put(entry.uuid, entry);
+                }
             }
 
+        });
+
+        // Register an event when the server is stopping
+        ServerLifecycleEvents.SERVER_STOPPING.register((server) -> {
+            // Server is stopping, flush the stats to the JSON file
+            StatFileManager.save(server, playerLifeStats);
+        });
+
+        // Register event when player joins server
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            var player = handler.player;
+
+            // NEW - track the data in the new structure for the JSON file
             // If no data, create new instance
-            if (playerDeathData == null) {
-                playerDeathData = new PlayerDeathData();
-                // Get the time of day the player joined if there is no death data because this
-                // could be the first time the player joined.
-                playerDeathData.timePlayerLastDied = server.overworld().getOverworldClockTime();
-                // Create new instance and save it in the hashmap
-                TimeLived.playerDeathDataHash.put(handler.player.getUUID(), playerDeathData);
+            var pls = TimeLived.playerLifeStats.getOrDefault(player.getUUID(), null);
+            if (pls == null) {
+                // Create new player stat instance
+                pls = new PlayerStats();
+                // Set some initial properties
+                pls.uuid = player.getUUID();
+
+                var worldTime = server.overworld().getOverworldClockTime();
+
+                // Get the server world time
+                pls.timePlayerLastDied = worldTime;
+
+                // Create a new life to track
+                var playerLife = new PlayerLife();
+                // Instantiate new life
+                playerLife.spawn = new LifeSpawn();
+                playerLife.spawn.timestampWorld = worldTime;
+                playerLife.spawn.timestampWall = Instant.now().toEpochMilli();
+
+                // Add the new life to the stats
+                pls.lives.add(playerLife);
+
+                // Add the life stats to the hash map
+                TimeLived.playerLifeStats.put(player.getUUID(), pls);
             }
         });
 
+        // Register event when player disconnects
         ServerPlayConnectionEvents.DISCONNECT.register(((handler, server) -> {
             // When the player leaves, mark the data for clearing. This will get cleared
             // if the player loads another world and the nbt data is read into the hash table,
             // OR if the player joins a new world and the nbt data is not cleared and the
             // needsHashDataCleared flag is set.
-            var playerDeathData = playerDeathDataHash.get(handler.player.getUUID());
-            if (playerDeathData != null) {
-                playerDeathData.needsHashDataCleared = true;
-            }
+            // TOOD: Do we need this?
         }));
 
         // Register when player respawns
@@ -84,26 +119,35 @@ public class TimeLived implements ModInitializer {
                 return;
             }
 
-            // Once the player respawns, calculate how long the player live for by taking the last
+            // Once the player respawns, calculate how long the player lived for by taking the last
             // time of death, how long they were dead for, and the current world time.
             // First, get the player death data from the hashmap if it exists
-            var playerDeathData = TimeLived.playerDeathDataHash.get(oldPlayer.getUUID());
-            if (playerDeathData == null) {
+            var pls = playerLifeStats.get(oldPlayer.getUUID());
+            if (pls == null) {
                 return;
             }
 
             // Get the current world
             var world = _server.overworld();
+            var worldTime  =  world.getOverworldClockTime();
+
+            // After the player respawns, we need to create a new life
+            var newLife = new PlayerLife();
+            newLife.spawn = new LifeSpawn();
+            newLife.spawn.timestampWorld = worldTime;
+
+            // Add the new life to the player's life stats
+            pls.lives.add(newLife);
 
             // Calculate how long the player lived.
-            var timeLived = playerDeathData.timePlayerJustDied - playerDeathData.timePlayerLastDied;
+            var timeLived = pls.timePlayerJustDied - pls.timePlayerLastDied;
             // Get how many days the player lived
             var daysLived = getDaysLived(timeLived);
-            var previousDaysLived = getDaysLived(playerDeathData.longestTimeLived);
+            var previousDaysLived = getDaysLived(pls.longestTimeLived);
 
             // Since the world is still ticking while the player is dead, update the last time of death
             // after the player has respawned.
-            playerDeathData.timePlayerLastDied = world.getOverworldClockTime();
+            pls.timePlayerLastDied = worldTime;
 
             // Get message to send to the player
             var msg = getTimeLivedMessage(_cfg.timeLivedMessages, daysLived, previousDaysLived, newPlayer);
@@ -121,27 +165,28 @@ public class TimeLived implements ModInitializer {
             }
 
             // Check if the player reached a new record and send a message if they did.
-            if (didPlayerBeatPersonalRecord(timeLived, playerDeathData)) {
+            if (didPlayerBeatPersonalRecord(timeLived, pls)) {
                 sendNewRecordMessage(newPlayer, daysLived, previousDaysLived);
             }
 
         });
+
     }
 
     /**
      * Checks if the player beat their record days lived
      *
      * @param timeLived       The ticks the player has lived for
-     * @param playerDeathData The player death data
+     * @param playerLifeStats The player life data
      * @return True if the player exceeded their last record
      */
-    public boolean didPlayerBeatPersonalRecord(long timeLived, PlayerDeathData playerDeathData) {
+    public boolean didPlayerBeatPersonalRecord(long timeLived, PlayerStats playerLifeStats) {
         var beatRecord = false;
-        var lastRecord = playerDeathData.longestTimeLived;
+        var lastRecord = playerLifeStats.longestTimeLived;
         // Check if we should display new record message
         if (timeLived > lastRecord) {
             // Set new record.
-            playerDeathData.longestTimeLived = timeLived;
+            playerLifeStats.longestTimeLived = timeLived;
             beatRecord = true;
         }
 
@@ -323,29 +368,29 @@ public class TimeLived implements ModInitializer {
      * @param player The player to get the death data for
      * @return The player death data
      */
-    public static PlayerDeathData getPlayerDeathData(ServerPlayer player) {
-        return playerDeathDataHash.getOrDefault(player.getUUID(), null);
+    public static PlayerStats getPlayerLifeStats(ServerPlayer player) {
+        return playerLifeStats.getOrDefault(player.getUUID(), null);
     }
 
     /**
      * Gets the time the player is/was alive for
      *
      * @param player          The player
-     * @param playerDeathData Player death data
+     * @param playerLifeStats Player life data
      * @return The time the player is/was alive for
      */
-    public static long getTimeAlive(ServerPlayer player, PlayerDeathData playerDeathData) {
-        if (playerDeathData == null) {
+    public static long getTimeAlive(ServerPlayer player, PlayerStats playerLifeStats) {
+        if (playerLifeStats == null) {
             return 0;
         }
 
         if (player.isAlive()) {
             // Get the current world
             var world = _server.overworld();
-            return world.getOverworldClockTime() - playerDeathData.timePlayerLastDied;
+            return world.getOverworldClockTime() - playerLifeStats.timePlayerLastDied;
         } else {
             // Player is still dead, so the calculation is when they last died - the time they just died.
-            return playerDeathData.timePlayerJustDied - playerDeathData.timePlayerLastDied;
+            return playerLifeStats.timePlayerJustDied - playerLifeStats.timePlayerLastDied;
         }
     }
 
@@ -359,7 +404,7 @@ public class TimeLived implements ModInitializer {
         // Get the player death data for a player and check their longest time lived.
         // If they are still alive, and they lived longer than their previous record,
         // return their current time lived.
-        var playerDeathData = getPlayerDeathData(player);
+        var playerDeathData = getPlayerLifeStats(player);
         if (playerDeathData == null) {
             return 0;
         }

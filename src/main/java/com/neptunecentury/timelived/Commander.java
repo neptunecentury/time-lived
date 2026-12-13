@@ -28,7 +28,7 @@ public class Commander {
 
                                                     players.forEach((player) -> {
                                                         // Get the stats for the player
-                                                        var playerDeathData = TimeLived.getPlayerDeathData(player);
+                                                        var playerDeathData = TimeLived.getPlayerLifeStats(player);
                                                         if (playerDeathData != null) {
                                                             // Get the time the player is alive for.
                                                             var timeAlive = TimeLived.getTimeAlive(player, playerDeathData);
@@ -55,6 +55,7 @@ public class Commander {
                                         )
                                 ))
                         // Add command to get world record
+                        // TODO: need to update this to get stats from the new structure
                         .then(Commands.literal("worldRecord").executes(context -> {
                             // We need to get all the players currently on the server.
                             // Find the player with the longest time-lived record, including current living time.
@@ -80,7 +81,7 @@ public class Commander {
                                 ServerPlayer finalRecordHolder = recordHolder;
                                 long finalMaxTimeLived = maxTimeLived;
                                 context.getSource().sendSuccess(() -> {
-                                    var playerDeathData = TimeLived.getPlayerDeathData(finalRecordHolder);
+                                    var playerDeathData = TimeLived.getPlayerLifeStats(finalRecordHolder);
                                     // Get the formatted time lived
                                     var daysLived = TimeLived.getDaysLived(finalMaxTimeLived);
                                     var previousDaysLived = TimeLived.getDaysLived(playerDeathData.longestTimeLived);

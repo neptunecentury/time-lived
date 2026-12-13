@@ -9,4 +9,5 @@ public class PlayerLife {
      * The death event of a life
      */
     public LifeDeath death;
+
 }
