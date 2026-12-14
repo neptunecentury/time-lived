@@ -1,9 +1,10 @@
 package com.neptunecentury.timelived;
 
-import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.UUID;
 
 /**
- * The collection of player stats
+ * The hash map of player stats
  */
-public class PlayerStatsCollection extends ArrayList<PlayerStats> {
+public class PlayerStatsCollection extends HashMap<UUID, PlayerStats> {
 }

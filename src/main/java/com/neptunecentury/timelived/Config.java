@@ -22,6 +22,12 @@ public class Config implements IConfig {
      * Message sent when player reached a new record
      */
     public String newRecordMessage = "All right! New record! You surpassed your previous record of {previousDaysLived} day(s)!";
+
+    /**
+     * Custom stats to keep track of when the player dies
+     */
+    public ArrayList<String> customStats;
+
     /**
      * Message sent to others when a player has reached a new record.
      */
@@ -84,6 +90,14 @@ public class Config implements IConfig {
             needsSaving = true;
         }
 
+        // Ensure the custom stats config option exists and make sure that the custom stats list contains
+        // the minecraft:time_since_death stat.
+        if (this.customStats == null || !this.customStats.contains("minecraft:time_since_death")) {
+            this.customStats = new ArrayList<>(List.of(new String[]{"minecraft:time_since_death"}));
+
+            needsSaving = true;
+        }
+
         // Config upgrade
         if (this.configVersion < 2) {
             // Update the config version
@@ -108,6 +122,7 @@ public class Config implements IConfig {
 
     /**
      * Upgrades the old config to the new version
+     *
      * @param messages List of messages to convert
      */
     private void upgradeMessages(ArrayList<TimeLivedMessage> messages) {

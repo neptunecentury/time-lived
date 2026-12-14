@@ -22,15 +22,15 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class TimeLived implements ModInitializer {
     public static final String MOD_ID = "time-lived";
-    //public static final HashMap<UUID, PlayerDeathData> playerDeathDataHash = new HashMap<>();
-    // NEW - use this to track the new stats. The old PlayerDeathData has will be removed.
-    public static final HashMap<UUID, PlayerStats> playerLifeStats = new HashMap<>();
+
+    // Stores the player stats as a hash map
+    public static PlayerStatsCollection playerLifeStats = new PlayerStatsCollection();
 
     public static MinecraftServer _server;
-    public static final String TIME_LIVED_PLAYER_DEATH_DATA = "TimeLivedPlayerDeathData";
-    public static final String TIME_PLAYER_LAST_DIED = "TimePlayerLastDied";
-    public static final String TIME_PLAYER_JUST_DIED = "TimePlayerJustDied";
-    public static final String LONGEST_TIME_LIVED = "LongestTimeLived";
+//    public static final String TIME_LIVED_PLAYER_DEATH_DATA = "TimeLivedPlayerDeathData";
+//    public static final String TIME_PLAYER_LAST_DIED = "TimePlayerLastDied";
+//    public static final String TIME_PLAYER_JUST_DIED = "TimePlayerJustDied";
+//    public static final String LONGEST_TIME_LIVED = "LongestTimeLived";
     // Logger
     public static final Logger logger = LoggerFactory.getLogger(MOD_ID);
 
@@ -53,12 +53,9 @@ public class TimeLived implements ModInitializer {
             playerLifeStats.clear();
 
             // Load the stats
-            var playerStatsCollection = StatFileManager.load(server, PlayerStatsCollection.class);
-            if (playerStatsCollection != null) {
-                // Build the hash map from the serialized collection
-                for (var entry : playerStatsCollection) {
-                    playerLifeStats.put(entry.uuid, entry);
-                }
+            playerLifeStats = StatFileManager.load(server, PlayerStatsCollection.class);
+            if (playerLifeStats == null) {
+                playerLifeStats = new PlayerStatsCollection();
             }
 
         });
@@ -69,26 +66,33 @@ public class TimeLived implements ModInitializer {
             StatFileManager.save(server, playerLifeStats);
         });
 
+        // Register an event after the server saves the world so that we also save the stats file
+        ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> {
+            StatFileManager.save(server, playerLifeStats);
+        });
+
         // Register event when player joins server
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             var player = handler.player;
 
-            // NEW - track the data in the new structure for the JSON file
             // If no data, create new instance
             var pls = TimeLived.playerLifeStats.getOrDefault(player.getUUID(), null);
             if (pls == null) {
                 // Create new player stat instance
                 pls = new PlayerStats();
-                // Set some initial properties
-                pls.uuid = player.getUUID();
 
+                // Set some initial properties
+                pls.name = player.getDisplayName().getString();
+
+                // Get the world time
                 var worldTime = server.overworld().getOverworldClockTime();
 
-                // Get the server world time
+                // Set the time the player last died since this is their first time connecting with this mod enabled
                 pls.timePlayerLastDied = worldTime;
 
                 // Create a new life to track
                 var playerLife = new PlayerLife();
+
                 // Instantiate new life
                 playerLife.spawn = new LifeSpawn();
                 playerLife.spawn.timestampWorld = worldTime;

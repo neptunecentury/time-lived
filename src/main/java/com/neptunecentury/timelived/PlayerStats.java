@@ -8,11 +8,6 @@ import java.util.UUID;
  */
 public class PlayerStats {
     /**
-     * UUID of the player
-     */
-    public UUID uuid;
-
-    /**
      * Player's name
      */
     public String name;

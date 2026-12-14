@@ -1,7 +1,11 @@
 package com.neptunecentury.timelived.mixin;
 
 import com.neptunecentury.timelived.LifeDeath;
+import com.neptunecentury.timelived.PlayerDeathStats;
+import com.neptunecentury.timelived.StatFileManager;
 import com.neptunecentury.timelived.TimeLived;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,11 +42,17 @@ public class ServerPlayerMixin {
             return;
         }
 
+        // Set name in case it has changed
+        pls.name = thisPlayer.getDisplayName().getString();
+
         // Get the current life of the player
         var currentLife = pls.getCurrentLife();
         if (currentLife == null) {
             return;
         }
+
+        // Get loaded config
+        var cfg = TimeLived.get_cfg();
 
         // Create a new death for this life since the player just died
         currentLife.death = new LifeDeath();
@@ -50,8 +60,30 @@ public class ServerPlayerMixin {
         currentLife.death.timestampWorld = worldTime;
         currentLife.death.timestampWall = Instant.now().toEpochMilli();
 
-        // TODO: Track stats
-        //newPlayer.getStats().getValue(Stats.CUSTOM, Stats.TIME_SINCE_DEATH);
+        // For each custom stat that is in the configuration, grab a snapshot of them and store them
+        // so they can be serialized later.
+        for(var statName : cfg.customStats){
+
+            // Parse the stat into an identifier
+            var parsedStat = Identifier.tryParse(statName);
+            if (parsedStat == null){
+                // Log a warning that the stat couldn't be parsed
+                TimeLived.logger.warn("Stat name {} is invalid", statName);
+                continue;
+            }
+
+            // Look up the stat first to make sure it exists
+            var customStat = BuiltInRegistries.CUSTOM_STAT.getOptional(parsedStat).orElse(null);
+            if (customStat == null) {
+                // Log a warning to the console that the stat doesn't exist
+                TimeLived.logger.warn("Stat {} does not exist", parsedStat);
+                continue;
+            }
+
+            var stat = thisPlayer.getStats().getValue(Stats.CUSTOM, customStat);
+            // Add the stat to the hashmap
+            currentLife.death.statistics.put(statName, stat);
+        }
 
         // Update last time player died in the hashmap - this is how the old nbt data was stored in case players
         // may want to use the old style stats.
@@ -62,8 +94,8 @@ public class ServerPlayerMixin {
         var daysLived = TimeLived.getDaysLived(timeLived);
         var previousDaysLived = TimeLived.getDaysLived(pls.longestTimeLived);
 
-        // Get loaded config
-        var cfg = TimeLived.get_cfg();
+        // Save the stats. Do we want to do this here? Does it hurt anything?
+        StatFileManager.save(server, TimeLived.playerLifeStats);
 
         // Broadcast messages to other players on the server
         if (cfg.enableMessagesToOthers && !cfg.timeLivedMessagesToOthers.isEmpty()) {

@@ -1,17 +1,13 @@
 package com.neptunecentury.timelived;
 
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
-import org.slf4j.Logger;
 import org.spongepowered.include.com.google.gson.Gson;
 import org.spongepowered.include.com.google.gson.GsonBuilder;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.UUID;
 
 /**
  * Saves and loads the player stats file
@@ -49,7 +45,7 @@ public class StatFileManager {
     /**
      * Saves the player stats to a file
      */
-    public static void save(MinecraftServer server, HashMap<UUID, PlayerStats> playerLifeStats) {
+    public static void save(MinecraftServer server, PlayerStatsCollection playerLifeStats) {
 
         try {
             // Locate the file in the config folder and return it as a File object
@@ -61,10 +57,8 @@ public class StatFileManager {
 
             var writer = Files.newBufferedWriter(playerStatsFile);
 
-            // Build a collection to serialize the data
-//            var collection = new PlayerStatsCollection();
-//            collection.addAll(playerLifeStats.values());
-            gson.toJson(playerLifeStats.values(), writer);
+            // Serialize the collection of player life stats
+            gson.toJson(playerLifeStats, writer);
 
             writer.flush();
             writer.close();

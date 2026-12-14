@@ -1,5 +1,7 @@
 package com.neptunecentury.timelived;
 
+import java.util.HashMap;
+
 /**
  * Tracks the death time and stats for a life's death
  */
@@ -9,7 +11,13 @@ public class LifeDeath extends LifeStatBase {
      */
     public String cause;
 
-    // TODO: Need a structure for storing stats.
-    //public Statistic statistics
+    /**
+     * A hash map of the custom stats for the player
+     */
+    public HashMap<String, Number> statistics;
+
+    public LifeDeath() {
+        statistics = new HashMap<>();
+    }
 
 }
