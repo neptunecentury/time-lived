@@ -50,9 +50,27 @@ public class PlayerStats {
             return null;
         }
         // Start at the end of the lives and search backwards for any life that doesn't have a death yet.
-        for (var i = lives.size() - 1; i >= 0; i--) {
-            var life = lives.get(i);
+        for (var x = lives.size() - 1; x >= 0; x--) {
+            var life = lives.get(x);
             if (life != null && life.death == null) {
+                return life;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets the previous life of the player
+     * @return The life stats of the previous life
+     */
+    public PlayerLife getPreviousLife() {
+        if (lives == null) {
+            return null;
+        }
+        // Start at the end of the lives and search backwards for any life that has a death.
+        for (var x = lives.size() - 1; x >= 0; x--) {
+            var life = lives.get(x);
+            if (life != null && life.death != null) {
                 return life;
             }
         }

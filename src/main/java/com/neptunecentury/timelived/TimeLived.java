@@ -27,7 +27,7 @@ public class TimeLived implements ModInitializer {
     public static PlayerStatsCollection playerLifeStats = new PlayerStatsCollection();
 
     public static MinecraftServer _server;
-//    public static final String TIME_LIVED_PLAYER_DEATH_DATA = "TimeLivedPlayerDeathData";
+    //    public static final String TIME_LIVED_PLAYER_DEATH_DATA = "TimeLivedPlayerDeathData";
 //    public static final String TIME_PLAYER_LAST_DIED = "TimePlayerLastDied";
 //    public static final String TIME_PLAYER_JUST_DIED = "TimePlayerJustDied";
 //    public static final String LONGEST_TIME_LIVED = "LongestTimeLived";
@@ -41,6 +41,7 @@ public class TimeLived implements ModInitializer {
 
     @Override
     public void onInitialize() {
+
         // Register the commands
         Commander.registerCommands("timelived", _cfg);
 
@@ -133,7 +134,7 @@ public class TimeLived implements ModInitializer {
 
             // Get the current world
             var world = _server.overworld();
-            var worldTime  =  world.getOverworldClockTime();
+            var worldTime = world.getOverworldClockTime();
 
             // After the player respawns, we need to create a new life
             var newLife = new PlayerLife();
@@ -144,10 +145,11 @@ public class TimeLived implements ModInitializer {
             pls.lives.add(newLife);
 
             // Calculate how long the player lived.
-            var timeLived = pls.timePlayerJustDied - pls.timePlayerLastDied;
+            var timeLived = _cfg.useWorldTime ? (pls.timePlayerJustDied - pls.timePlayerLastDied) : getPlayerTimeSinceDeathStat(newPlayer);;
+
             // Get how many days the player lived
-            var daysLived = getDaysLived(timeLived);
-            var previousDaysLived = getDaysLived(pls.longestTimeLived);
+            var daysLived = getTimeLivedInDays(timeLived);
+            var previousDaysLived = getTimeLivedInDays(pls.longestTimeLived);
 
             // Since the world is still ticking while the player is dead, update the last time of death
             // after the player has respawned.
@@ -168,9 +170,14 @@ public class TimeLived implements ModInitializer {
                 newPlayer.sendSystemMessage(msg.withStyle(ChatFormatting.GREEN));
             }
 
-            // Check if the player reached a new record and send a message if they did.
+            // Check if the player reached a new personal record and send a message if they did.
             if (didPlayerBeatPersonalRecord(timeLived, pls)) {
-                sendNewRecordMessage(newPlayer, daysLived, previousDaysLived);
+                sendNewRecordMessage(newPlayer, daysLived, previousDaysLived, false);
+            }
+
+            // Check if the player beat a world record and send a message if they did.
+            if (didPlayerBeatWorldRecord(timeLived, pls)) {
+                sendNewRecordMessage(newPlayer, daysLived, previousDaysLived, true);
             }
 
         });
@@ -180,21 +187,39 @@ public class TimeLived implements ModInitializer {
     /**
      * Checks if the player beat their record days lived
      *
-     * @param timeLived       The ticks the player has lived for
-     * @param playerLifeStats The player life data
+     * @param timeLived The ticks the player has lived for
+     * @param pls       The player life data
      * @return True if the player exceeded their last record
      */
-    public boolean didPlayerBeatPersonalRecord(long timeLived, PlayerStats playerLifeStats) {
+    public boolean didPlayerBeatPersonalRecord(long timeLived, PlayerStats pls) {
         var beatRecord = false;
-        var lastRecord = playerLifeStats.longestTimeLived;
+        var lastRecord = pls.longestTimeLived;
         // Check if we should display new record message
         if (timeLived > lastRecord) {
             // Set new record.
-            playerLifeStats.longestTimeLived = timeLived;
+            pls.longestTimeLived = timeLived;
             beatRecord = true;
         }
 
         return beatRecord && lastRecord > 0;
+    }
+
+    /**
+     * Checks if the player beat their record days lived
+     *
+     * @param timeLived The ticks the player has lived for
+     * @param pls       The player life data
+     * @return True if the player exceeded their last record
+     */
+    public boolean didPlayerBeatWorldRecord(long timeLived, PlayerStats pls) {
+        var beatRecord = false;
+        var worldRecord = TimeLived.playerLifeStats.getWorldRecord(_server, _cfg.useWorldTime);
+        // Check if we should display new record message
+        if (timeLived > worldRecord.timeLived()) {
+            beatRecord = true;
+        }
+
+        return beatRecord;
     }
 
     /**
@@ -205,24 +230,28 @@ public class TimeLived implements ModInitializer {
      * @param daysLived         The number of days lived
      * @param previousDaysLived The previous record days lived
      */
-    private void sendNewRecordMessage(ServerPlayer newPlayer, double daysLived, double previousDaysLived) {
-        // Output the chat message to the player
-        if (_cfg.newRecordMessage != null) {
+    private void sendNewRecordMessage(ServerPlayer newPlayer, double daysLived, double previousDaysLived, boolean beatWorldRecord) {
+
+        // Output the chat message to the player if the player only beat their personal record.
+        if (_cfg.newRecordMessage != null && !beatWorldRecord) {
             var msg = replaceVariable(_cfg.newRecordMessage, daysLived, previousDaysLived, newPlayer);
             newPlayer.sendSystemMessage(Component.literal(msg).withStyle(ChatFormatting.AQUA));
         }
 
+        // If the player beat the world record, use the world record message. Otherwise, use the personal record message.
+        var msgToOthers = beatWorldRecord ? _cfg.newWorldRecordMessage : _cfg.newRecordMessage;
+
         // Check if we should send message to others
-        if (_cfg.enableMessagesToOthers && _cfg.newRecordMessageToOthers != null) {
+        if (_cfg.enableMessagesToOthers && msgToOthers != null) {
             // Get the players on the server
             if (_server != null) {
                 var playerManager = _server.getPlayerList();
                 var players = playerManager.getPlayers();
-                // Loop through each player and send a message, alerting everyone of the dead player's death.
+                // Loop through each player and send a message, alerting everyone else of the dead player's death.
                 for (var player : players) {
                     if (player != newPlayer) {
                         // Send player a message
-                        var msg = replaceVariable(_cfg.newRecordMessageToOthers, daysLived, previousDaysLived, newPlayer);
+                        var msg = replaceVariable(msgToOthers, daysLived, previousDaysLived, newPlayer);
                         player.sendSystemMessage(Component.literal(msg).withStyle(ChatFormatting.AQUA));
                     }
                 }
@@ -236,7 +265,7 @@ public class TimeLived implements ModInitializer {
      * @param timeLived The ticks the player lived
      * @return The number of days the player lived
      */
-    public static double getDaysLived(long timeLived) {
+    public static double getTimeLivedInDays(long timeLived) {
         return (double) timeLived / 24000;
     }
 
@@ -341,6 +370,19 @@ public class TimeLived implements ModInitializer {
      * @return The formatted string
      */
     public static String replaceVariable(@NotNull String msg, double daysLived, double previousDaysLived, ServerPlayer player) {
+        return replaceVariable(msg, daysLived, previousDaysLived, player.getDisplayName().getString());
+    }
+
+    /**
+     * Replaces the variable with formatted data
+     *
+     * @param msg               The message to search
+     * @param daysLived         The number of days the player lived
+     * @param previousDaysLived The number of previous days the player lived
+     * @param playerName        The player's name
+     * @return The formatted string
+     */
+    public static String replaceVariable(@NotNull String msg, double daysLived, double previousDaysLived, String playerName) {
         var newMsg = msg;
         // Get formatted days lived and previous days lived (record)
         var formattedDays = formatDaysLived(daysLived);
@@ -349,10 +391,7 @@ public class TimeLived implements ModInitializer {
         newMsg = newMsg.replace(DAYS_LIVED_VARIABLE, formattedDays);
         newMsg = newMsg.replace(PREVIOUS_DAYS_LIVED_VARIABLE, formattedPreviousDays);
 
-        // Get the display name of the player
-        var playerName = player.getDisplayName();
-
-        newMsg = newMsg.replace(PLAYER_NAME_VARIABLE, playerName.getString());
+        newMsg = newMsg.replace(PLAYER_NAME_VARIABLE, playerName);
 
         return newMsg;
     }
@@ -383,38 +422,59 @@ public class TimeLived implements ModInitializer {
      * @param playerLifeStats Player life data
      * @return The time the player is/was alive for
      */
-    public static long getTimeAlive(ServerPlayer player, PlayerStats playerLifeStats) {
+    public static long getTimeAlive(ServerPlayer player, PlayerStats playerLifeStats, boolean useWorldTime) {
         if (playerLifeStats == null) {
             return 0;
         }
 
         if (player.isAlive()) {
-            // Get the current world
-            var world = _server.overworld();
-            return world.getOverworldClockTime() - playerLifeStats.timePlayerLastDied;
+            // Get the current world if using world time
+            if (useWorldTime) {
+                var world = _server.overworld();
+                return world.getOverworldClockTime() - playerLifeStats.timePlayerLastDied;
+            } else {
+                // Just get the time since last death stat from the player
+                return getPlayerTimeSinceDeathStat(player);
+            }
+
         } else {
-            // Player is still dead, so the calculation is when they last died - the time they just died.
-            return playerLifeStats.timePlayerJustDied - playerLifeStats.timePlayerLastDied;
+            if (useWorldTime) {
+                // Player is still dead, so the calculation is when they last died - the time they just died.
+                return playerLifeStats.timePlayerJustDied - playerLifeStats.timePlayerLastDied;
+            } else {
+                // If they player hasn't respawned yet, then they are still dead. Just return time since last death.
+                return getPlayerTimeSinceDeathStat(player);
+            }
+
         }
     }
 
     /**
-     * Gets the max time the player has been alive for.
-     *
+     * Gets the player's time since death stat
      * @param player The player
-     * @return The max time the player has lived
+     * @return The time since last death
      */
-    public static long getMaxTimeLived(ServerPlayer player) {
-        // Get the player death data for a player and check their longest time lived.
-        // If they are still alive, and they lived longer than their previous record,
-        // return their current time lived.
-        var playerDeathData = getPlayerLifeStats(player);
-        if (playerDeathData == null) {
-            return 0;
-        }
-
-        // Use world time if the player is alive, or the time they just died if they are still dead
-        var timeAlive = getTimeAlive(player, playerDeathData);
-        return Math.max(playerDeathData.longestTimeLived, timeAlive);
+    private static int getPlayerTimeSinceDeathStat(ServerPlayer player) {
+        return player.getStats().getValue(Stats.CUSTOM, Stats.TIME_SINCE_DEATH);
     }
+
+//    /**
+//     * Gets the max time the player has been alive for.
+//     *
+//     * @param player The player
+//     * @return The max time the player has lived
+//     */
+//    public static long getMaxTimeLived(ServerPlayer player) {
+//        // Get the player death data for a player and check their longest time lived.
+//        // If they are still alive, and they lived longer than their previous record,
+//        // return their current time lived.
+//        var playerDeathData = getPlayerLifeStats(player);
+//        if (playerDeathData == null) {
+//            return 0;
+//        }
+//
+//        // Use world time if the player is alive, or the time they just died if they are still dead
+//        var timeAlive = getTimeAlive(player, playerDeathData, );
+//        return Math.max(playerDeathData.longestTimeLived, timeAlive);
+//    }
 }

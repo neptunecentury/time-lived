@@ -10,23 +10,36 @@ public class Config implements IConfig {
      * Version of the config file
      */
     public Integer configVersion;
+
     /**
      * List of time lived messages to register.
      */
     public ArrayList<TimeLivedMessage> timeLivedMessages;
+
     /**
      * List of time lived messages to register for other players
      */
     public ArrayList<TimeLivedMessage> timeLivedMessagesToOthers;
+
     /**
      * Message sent when player reached a new record
      */
     public String newRecordMessage = "All right! New record! You surpassed your previous record of {previousDaysLived} day(s)!";
 
     /**
+     * Message sent when player reached a new record
+     */
+    public String newWorldRecordMessage = "Congrats! {playerName} just beat the world record of {previousDaysLived} day(s)!";
+
+    /**
      * Custom stats to keep track of when the player dies
      */
     public ArrayList<String> customStats;
+
+    /**
+     * If true, uses the server's world time for stats instead of the player's actual play time. True by default.
+     */
+    public boolean useWorldTime = true;
 
     /**
      * Message sent to others when a player has reached a new record.
@@ -36,6 +49,10 @@ public class Config implements IConfig {
     public String queryWorldRecordMessage = "The current record holder for longest time lived is {playerName}, surviving a total of {daysLived} day(s).";
     public String statsNotFoundMessage = "Statistics not found for {playerName}.";
     public String timeTravelMessage = "Wait... did you travel back in time?";
+
+    /**
+     * Sends a message to all others when a player dies. True by default.
+     */
     public boolean enableMessagesToOthers = true;
 
     public Config() {
@@ -90,10 +107,15 @@ public class Config implements IConfig {
             needsSaving = true;
         }
 
+        final String TIME_SINCE_DEATH = "minecraft:time_since_death";
         // Ensure the custom stats config option exists and make sure that the custom stats list contains
         // the minecraft:time_since_death stat.
-        if (this.customStats == null || !this.customStats.contains("minecraft:time_since_death")) {
-            this.customStats = new ArrayList<>(List.of(new String[]{"minecraft:time_since_death"}));
+        if (this.customStats == null) {
+            this.customStats = new ArrayList<>(List.of(new String[]{TIME_SINCE_DEATH}));
+
+            needsSaving = true;
+        } else if (!this.customStats.contains(TIME_SINCE_DEATH)) {
+            this.customStats.add(TIME_SINCE_DEATH);
 
             needsSaving = true;
         }

@@ -1,7 +1,6 @@
 package com.neptunecentury.timelived.mixin;
 
 import com.neptunecentury.timelived.LifeDeath;
-import com.neptunecentury.timelived.PlayerDeathStats;
 import com.neptunecentury.timelived.StatFileManager;
 import com.neptunecentury.timelived.TimeLived;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -91,8 +90,8 @@ public class ServerPlayerMixin {
         // Calculate how long the player lived.
         var timeLived = pls.timePlayerJustDied - pls.timePlayerLastDied;
         // Get how many days the player lived
-        var daysLived = TimeLived.getDaysLived(timeLived);
-        var previousDaysLived = TimeLived.getDaysLived(pls.longestTimeLived);
+        var daysLived = TimeLived.getTimeLivedInDays(timeLived);
+        var previousDaysLived = TimeLived.getTimeLivedInDays(pls.longestTimeLived);
 
         // Save the stats. Do we want to do this here? Does it hurt anything?
         StatFileManager.save(server, TimeLived.playerLifeStats);
