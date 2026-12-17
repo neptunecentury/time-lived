@@ -1,6 +1,7 @@
 package com.neptunecentury.timelived.mixin;
 
 import com.neptunecentury.timelived.LifeDeath;
+import com.neptunecentury.timelived.PlayerStats;
 import com.neptunecentury.timelived.StatFileManager;
 import com.neptunecentury.timelived.TimeLived;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -87,11 +88,12 @@ public class ServerPlayerMixin {
         // Update last time player died in the hashmap - this is how the old nbt data was stored in case players
         // may want to use the old style stats.
         pls.timePlayerJustDied = timePlayerJustDied;
-        // Calculate how long the player lived.
-        var timeLived = pls.timePlayerJustDied - pls.timePlayerLastDied;
-        // Get how many days the player lived
+        // Calculate how long the player lived. In play time mode, use the time since death stat that was just
+        // saved because when the player respawns, the time since death stat will be reset to 0.
+        var timeLived = cfg.useWorldTime ? pls.timePlayerJustDied - pls.timePlayerLastDied : PlayerStats.getRecordedTimeSinceDeath(currentLife);
+        // Get how many days the player lived, and their record before this life
         var daysLived = TimeLived.getTimeLivedInDays(timeLived);
-        var previousDaysLived = TimeLived.getTimeLivedInDays(pls.longestTimeLived);
+        var previousDaysLived = TimeLived.getTimeLivedInDays(pls.getRecord(cfg.useWorldTime, currentLife));
 
         // Save the stats. Do we want to do this here? Does it hurt anything?
         StatFileManager.save(server, TimeLived.playerLifeStats);

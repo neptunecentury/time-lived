@@ -5,7 +5,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
-import net.minecraft.stats.Stats;
 
 public class Commander {
 
@@ -34,18 +33,12 @@ public class Commander {
                                                                             var timeAlive = TimeLived.getTimeAlive(player, pls, cfg.useWorldTime);
                                                                             // Get the formatted time lived
                                                                             var daysLived = TimeLived.getTimeLivedInDays(timeAlive);
-                                                                            var previousDaysLived = 0d;
-
-                                                                            if (cfg.useWorldTime) {
-                                                                                previousDaysLived = TimeLived.getTimeLivedInDays(pls.longestTimeLived);
-                                                                            } else {
-                                                                                var previousLife = pls.getPreviousLife();
-                                                                                var previousTimeLived = previousLife.death.statistics.get(Stats.TIME_SINCE_DEATH.toString());
-                                                                                // Get the time lived in days
-                                                                                previousDaysLived = TimeLived.getTimeLivedInDays(previousTimeLived.longValue());
-                                                                            }
-
-                                                                            double finalPreviousDaysLived = previousDaysLived;
+                                                                            // Get the player's record for the configured mode. If the player is
+                                                                            // dead and hasn't respawned yet, leave out the life that just ended so
+                                                                            // the record is the one from before it.
+                                                                            var excludedLife = player.isAlive() ? null : pls.getPreviousLife();
+                                                                            var previousRecord = pls.getRecord(cfg.useWorldTime, excludedLife);
+                                                                            var finalPreviousDaysLived = TimeLived.getTimeLivedInDays(previousRecord);
                                                                             context.getSource().sendSuccess(() -> {
                                                                                 var msg = cfg.queryPlayerMessage;
                                                                                 msg = TimeLived.replaceVariable(msg, daysLived, finalPreviousDaysLived, player);

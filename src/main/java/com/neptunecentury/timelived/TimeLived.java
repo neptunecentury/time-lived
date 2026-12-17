@@ -145,11 +145,20 @@ public class TimeLived implements ModInitializer {
             pls.lives.add(newLife);
 
             // Calculate how long the player lived.
-            var timeLived = _cfg.useWorldTime ? (pls.timePlayerJustDied - pls.timePlayerLastDied) : getPlayerTimeSinceDeathStat(newPlayer);;
+            var timeLived = 0L;
+            if (_cfg.useWorldTime) {
+                timeLived = pls.timePlayerJustDied - pls.timePlayerLastDied;
+            } else {
+                // Get the previous life and grab the time since death stat (0 if it wasn't saved)
+                timeLived = PlayerStats.getRecordedTimeSinceDeath(pls.getPreviousLife());
+            }
+
+            // Get the player's record from before the life that just ended, for the configured mode
+            var previousRecord = pls.getRecord(_cfg.useWorldTime, pls.getPreviousLife());
 
             // Get how many days the player lived
             var daysLived = getTimeLivedInDays(timeLived);
-            var previousDaysLived = getTimeLivedInDays(pls.longestTimeLived);
+            var previousDaysLived = getTimeLivedInDays(previousRecord);
 
             // Since the world is still ticking while the player is dead, update the last time of death
             // after the player has respawned.
@@ -171,7 +180,7 @@ public class TimeLived implements ModInitializer {
             }
 
             // Check if the player reached a new personal record and send a message if they did.
-            if (didPlayerBeatPersonalRecord(timeLived, pls)) {
+            if (didPlayerBeatPersonalRecord(timeLived, previousRecord, pls)) {
                 sendNewRecordMessage(newPlayer, daysLived, previousDaysLived, false);
             }
 
@@ -187,21 +196,23 @@ public class TimeLived implements ModInitializer {
     /**
      * Checks if the player beat their record days lived
      *
-     * @param timeLived The ticks the player has lived for
-     * @param pls       The player life data
+     * @param timeLived  The ticks the player has lived for
+     * @param lastRecord The player's record before this life, in world time or play time depending on the configured mode
+     * @param pls        The player life data
      * @return True if the player exceeded their last record
      */
-    public boolean didPlayerBeatPersonalRecord(long timeLived, PlayerStats pls) {
-        var beatRecord = false;
-        var lastRecord = pls.longestTimeLived;
-        // Check if we should display new record message
-        if (timeLived > lastRecord) {
-            // Set new record.
-            pls.longestTimeLived = timeLived;
-            beatRecord = true;
+    public boolean didPlayerBeatPersonalRecord(long timeLived, long lastRecord, PlayerStats pls) {
+        if (timeLived <= lastRecord) {
+            return false;
         }
 
-        return beatRecord && lastRecord > 0;
+        // If the mode is world time, then use the longestTimeLived.
+        if (_cfg.useWorldTime) {
+            pls.longestTimeLived = timeLived;
+        }
+
+        // Return true if the player's last record was greater than 0.
+        return lastRecord > 0;
     }
 
     /**
@@ -418,12 +429,12 @@ public class TimeLived implements ModInitializer {
     /**
      * Gets the time the player is/was alive for
      *
-     * @param player          The player
-     * @param playerLifeStats Player life data
+     * @param player The player
+     * @param pls    Player life data
      * @return The time the player is/was alive for
      */
-    public static long getTimeAlive(ServerPlayer player, PlayerStats playerLifeStats, boolean useWorldTime) {
-        if (playerLifeStats == null) {
+    public static long getTimeAlive(ServerPlayer player, PlayerStats pls, boolean useWorldTime) {
+        if (pls == null) {
             return 0;
         }
 
@@ -431,7 +442,7 @@ public class TimeLived implements ModInitializer {
             // Get the current world if using world time
             if (useWorldTime) {
                 var world = _server.overworld();
-                return world.getOverworldClockTime() - playerLifeStats.timePlayerLastDied;
+                return world.getOverworldClockTime() - pls.timePlayerLastDied;
             } else {
                 // Just get the time since last death stat from the player
                 return getPlayerTimeSinceDeathStat(player);
@@ -440,10 +451,11 @@ public class TimeLived implements ModInitializer {
         } else {
             if (useWorldTime) {
                 // Player is still dead, so the calculation is when they last died - the time they just died.
-                return playerLifeStats.timePlayerJustDied - playerLifeStats.timePlayerLastDied;
+                return pls.timePlayerJustDied - pls.timePlayerLastDied;
             } else {
                 // If they player hasn't respawned yet, then they are still dead. Just return time since last death.
-                return getPlayerTimeSinceDeathStat(player);
+                // Get the previous life and grab the time since death stat
+                return PlayerStats.getRecordedTimeSinceDeath(pls.getPreviousLife());
             }
 
         }
@@ -451,6 +463,7 @@ public class TimeLived implements ModInitializer {
 
     /**
      * Gets the player's time since death stat
+     *
      * @param player The player
      * @return The time since last death
      */

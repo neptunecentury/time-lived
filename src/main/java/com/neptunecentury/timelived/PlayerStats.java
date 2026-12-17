@@ -8,6 +8,11 @@ import java.util.UUID;
  */
 public class PlayerStats {
     /**
+     * The key of the vanilla time since death stat in a death's statistics map
+     */
+    public static final String TIME_SINCE_DEATH_STAT = "minecraft:time_since_death";
+
+    /**
      * Player's name
      */
     public String name;
@@ -42,7 +47,6 @@ public class PlayerStats {
 
     /**
      * Gets the most recent life that doesn't have a death yet.
-     *
      * @return current life or null if no lives or the player hasn't respawned yet
      */
     public PlayerLife getCurrentLife() {
@@ -75,5 +79,47 @@ public class PlayerStats {
             }
         }
         return null;
+    }
+
+    /**
+     * Gets the time since death that was saved for the given life.
+     * @param life The life stat
+     * @return The play time (in ticks) the life lasted, or 0 if the life has no recorded death or stat
+     */
+    public static long getRecordedTimeSinceDeath(PlayerLife life) {
+        if (life == null || life.death == null || life.death.statistics == null) {
+            return 0;
+        }
+        var value = life.death.statistics.get(TIME_SINCE_DEATH_STAT);
+        return value != null ? value.longValue() : 0;
+    }
+
+    /**
+     * Gets the longest play time (in ticks) recorded across the player's ended lives.
+     * @param exclude A life to leave out of the search (for example, the life that just ended), or null
+     * @return The longest recorded play time, or 0 if there is none
+     */
+    public long getLongestRecordedTimeSinceDeath(PlayerLife exclude) {
+        var longest = 0L;
+        if (lives == null) {
+            return longest;
+        }
+        for (var life : lives) {
+            if (life == null || life == exclude) {
+                continue;
+            }
+            longest = Math.max(longest, getRecordedTimeSinceDeath(life));
+        }
+        return longest;
+    }
+
+    /**
+     * Gets the player's record for the configured mode.
+     * @param useWorldTime Use world time mode (true) or play time mode (false)
+     * @param excludedLife In play time mode, a life to leave out of the search, or null
+     * @return The record in ticks
+     */
+    public long getRecord(boolean useWorldTime, PlayerLife excludedLife) {
+        return useWorldTime ? longestTimeLived : getLongestRecordedTimeSinceDeath(excludedLife);
     }
 }
