@@ -48,6 +48,7 @@ public class Config implements IConfig {
     public String queryPlayerMessage = "{playerName} has lived for {daysLived} day(s). Previous record is {previousDaysLived} day(s).";
     public String queryWorldRecordMessage = "The current record holder for longest time lived is {playerName}, surviving a total of {daysLived} day(s).";
     public String statsNotFoundMessage = "Statistics not found for {playerName}.";
+    public String noWorldRecordMessage = "No one has set a world record yet.";
     public String timeTravelMessage = "Wait... did you travel back in time?";
 
     /**
@@ -67,10 +68,11 @@ public class Config implements IConfig {
     @Override
     public boolean setDefaults() {
         var needsSaving = false;
+        final int CONFIG_VERSION = 3;
 
         // Set config version if not present. This will be used in future upgrade paths
-        if (this.configVersion == null || this.configVersion < 1) {
-            this.configVersion = 1;
+        if (this.configVersion == null || this.configVersion < CONFIG_VERSION) {
+            this.configVersion = CONFIG_VERSION;
             needsSaving = true;
         }
 
@@ -107,15 +109,14 @@ public class Config implements IConfig {
             needsSaving = true;
         }
 
-        final String TIME_SINCE_DEATH = "minecraft:time_since_death";
         // Ensure the custom stats config option exists and make sure that the custom stats list contains
         // the minecraft:time_since_death stat.
         if (this.customStats == null) {
-            this.customStats = new ArrayList<>(List.of(new String[]{TIME_SINCE_DEATH}));
+            this.customStats = new ArrayList<>(List.of(new String[]{PlayerStats.TIME_SINCE_DEATH_STAT}));
 
             needsSaving = true;
-        } else if (!this.customStats.contains(TIME_SINCE_DEATH)) {
-            this.customStats.add(TIME_SINCE_DEATH);
+        } else if (!this.customStats.contains(PlayerStats.TIME_SINCE_DEATH_STAT)) {
+            this.customStats.add(PlayerStats.TIME_SINCE_DEATH_STAT);
 
             needsSaving = true;
         }
@@ -123,7 +124,7 @@ public class Config implements IConfig {
         // Config upgrade
         if (this.configVersion < 2) {
             // Update the config version
-            this.configVersion = 2;
+            this.configVersion = CONFIG_VERSION;
             // Convert the loaded messages to array format and save them
             upgradeMessages(this.timeLivedMessages);
             upgradeMessages(this.timeLivedMessagesToOthers);

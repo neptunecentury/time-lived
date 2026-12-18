@@ -139,6 +139,7 @@ public class TimeLived implements ModInitializer {
             // After the player respawns, we need to create a new life
             var newLife = new PlayerLife();
             newLife.spawn = new LifeSpawn();
+            newLife.spawn.timestampWall = Instant.now().toEpochMilli();
             newLife.spawn.timestampWorld = worldTime;
 
             // Add the new life to the player's life stats
@@ -185,7 +186,7 @@ public class TimeLived implements ModInitializer {
             }
 
             // Check if the player beat a world record and send a message if they did.
-            if (didPlayerBeatWorldRecord(timeLived, pls)) {
+            if (didPlayerBeatWorldRecord(timeLived, previousRecord, newPlayer)) {
                 sendNewRecordMessage(newPlayer, daysLived, previousDaysLived, true);
             }
 
@@ -216,21 +217,24 @@ public class TimeLived implements ModInitializer {
     }
 
     /**
-     * Checks if the player beat their record days lived
+     * Checks if the player beat the world record
      *
-     * @param timeLived The ticks the player has lived for
-     * @param pls       The player life data
-     * @return True if the player exceeded their last record
+     * @param timeLived            The ticks the player has lived for
+     * @param previousPersonalBest The player's own record before this life, depending on world or play time mode
+     * @param player               The player
+     * @return True if the player that just died lived longer than their previous life
      */
-    public boolean didPlayerBeatWorldRecord(long timeLived, PlayerStats pls) {
-        var beatRecord = false;
-        var worldRecord = TimeLived.playerLifeStats.getWorldRecord(_server, _cfg.useWorldTime);
-        // Check if we should display new record message
-        if (timeLived > worldRecord.timeLived()) {
-            beatRecord = true;
-        }
+    public boolean didPlayerBeatWorldRecord(long timeLived, long previousPersonalBest, ServerPlayer player) {
+        // Get the stats from all other players. Since the player that just died already had their stats
+        // recorded, we can't use that, so we use the player's previous personal best instead.
+        var worldRecordFromOthers = TimeLived.playerLifeStats.getWorldRecord(_server, _cfg.useWorldTime, player.getUUID());
+        // If the world record is greater than the player's personal best, use that, otherwise the player's personal best is the
+        // new world record.
+        var recordToBeat = Math.max(worldRecordFromOthers != null ? worldRecordFromOthers.timeLived() : 0, previousPersonalBest);
 
-        return beatRecord;
+        // If the record to beat is greater than 0, and the time lived of the player is greater than the record to beat,
+        // then the player has beat the world record.
+        return recordToBeat > 0 && timeLived > recordToBeat;
     }
 
     /**

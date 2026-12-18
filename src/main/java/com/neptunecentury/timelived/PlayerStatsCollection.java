@@ -23,13 +23,29 @@ public class PlayerStatsCollection extends HashMap<UUID, PlayerStats> {
      * Gets the world record of who lived (or is currently living) the longest
      * @param server The Minecraft server
      * @param worldTimeMode Indicates that the world record should be counted against world time and not play time
-     * @return The world record object that holds stats for the longest time lived
+     * @return The world record object that holds stats for the longest time lived, or null if
+     * nothing is set yet.
      */
     public WorldRecord getWorldRecord(MinecraftServer server, boolean worldTimeMode) {
+        return getWorldRecord(server, worldTimeMode, null);
+    }
+
+    /**
+     * Gets the world record from the stats
+     * @param server The Minecraft server
+     * @param worldTimeMode Use world time mode
+     * @param excludeUuid Excludes a specific player from the search
+     * @return The world record of who lived the longest, other than the excluded player
+     */
+    public WorldRecord getWorldRecord(MinecraftServer server, boolean worldTimeMode, UUID excludeUuid) {
         WorldRecord best = null;
 
         for (var entry : entrySet()) {
             var uuid = entry.getKey();
+            // If this player is the excluded one, skip it
+            if (uuid.equals(excludeUuid)) {
+                continue;
+            }
             var stats = entry.getValue();
 
             var timeLived = worldTimeMode ? getLongestLegacy(server, stats) : getLongestTimeSinceDeath(server, uuid, stats);

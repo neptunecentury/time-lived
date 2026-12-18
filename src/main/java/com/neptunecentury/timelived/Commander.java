@@ -69,9 +69,15 @@ public class Commander {
 
                                             // Find the player with the longest time lived
                                             var worldRecord = TimeLived.playerLifeStats.getWorldRecord(TimeLived._server, cfg.useWorldTime);
+                                            // No world record available
+                                            if (worldRecord == null) {
+                                                context.getSource().sendSuccess(() ->
+                                                        Component.literal(cfg.noWorldRecordMessage).withStyle(ChatFormatting.YELLOW), false);
+                                                return 1;
+                                            }
 
-                                            // Look up the player with the world record
-                                            var pls = TimeLived.playerLifeStats.get(worldRecord.uuid());
+                                            // Get the stats of the player with the world record
+                                            var pls = worldRecord.stats();
 
                                             // If there is a record holder, send player the message with record stats
                                             if (pls != null) {

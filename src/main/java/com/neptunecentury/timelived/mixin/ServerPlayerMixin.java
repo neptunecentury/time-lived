@@ -119,45 +119,5 @@ public class ServerPlayerMixin {
 
     }
 
-//    @Inject(at = @At("HEAD"), method = "readAdditionalSaveData")
-//    private void mixinReadCustomDataFromNbt(ValueInput input, CallbackInfo ci) {
-//
-//        ServerPlayer thisObject = (ServerPlayer) (Object) this;
-//        // Get the time the player last died from the nbt tag
-//        //var playerDeathNbtData = nbt.getCompound(TimeLived.TIME_LIVED_PLAYER_DEATH_DATA);
-//        var playerDeathNbtData = input.child(TimeLived.TIME_LIVED_PLAYER_DEATH_DATA);
-//        var playerDeathData = new PlayerDeathData();
-//
-//        if (playerDeathNbtData.isPresent()){
-//            var nbtData = playerDeathNbtData.get();
-//            // Read data
-//            playerDeathData.timePlayerLastDied = nbtData.getLongOr(TimeLived.TIME_PLAYER_LAST_DIED, 0);
-//            playerDeathData.timePlayerJustDied = nbtData.getLongOr(TimeLived.TIME_PLAYER_JUST_DIED, 0);
-//            playerDeathData.longestTimeLived = nbtData.getLongOr(TimeLived.LONGEST_TIME_LIVED, 0);
-//        }
-//
-//        // Update last time player died in the hashmap
-//        TimeLived.playerDeathDataHash.put(thisObject.getUUID(), playerDeathData);
-//    }
-//
-//    @Inject(at = @At("HEAD"), method = "addAdditionalSaveData")
-//    private void mixinWriteCustomDataToNbt(ValueOutput output, CallbackInfo ci) {
-//        ServerPlayer thisObject = (ServerPlayer) (Object) this;
-//        // Get the time the player last died from the hashmap
-//        var playerDeathData = TimeLived.playerDeathDataHash.getOrDefault(thisObject.getUUID(), null);
-//        if (playerDeathData == null) {
-//            return;
-//        }
-//
-//        // Create compound to store our custom data
-//        var playerDeathNbtData = new CompoundTag();
-//        playerDeathNbtData.putLong(TimeLived.TIME_PLAYER_LAST_DIED, playerDeathData.timePlayerLastDied);
-//        playerDeathNbtData.putLong(TimeLived.TIME_PLAYER_JUST_DIED, playerDeathData.timePlayerJustDied);
-//        playerDeathNbtData.putLong(TimeLived.LONGEST_TIME_LIVED, playerDeathData.longestTimeLived);
-//        // Put the player death data nbt compound into the custom data nbt compound.
-//        output.store(TimeLived.TIME_LIVED_PLAYER_DEATH_DATA, CompoundTag.CODEC, playerDeathNbtData);
-//
-//    }
-
 }
 
